@@ -54,11 +54,12 @@ test('comparar', () => {
   assert.equal(comparar(0, 5000).aumentoPct, null);
 });
 
-test('líquido nunca cai quando o bruto sobe perto dos limites da lei', () => {
+test('líquido não cai mais que 1 centavo quando o bruto sobe perto dos limites da lei', () => {
+  // Com taxa marginal perto de 50%, o arredondamento ao centavo pode tirar R$ 0,01; mais é salto
   let anterior = calcular(4900).liquido;
-  for (let b = 4900.5; b <= 7500; b += 0.5) {
-    const l = calcular(b).liquido;
-    assert.ok(l >= anterior, `líquido caiu em ${b}: ${anterior} → ${l}`);
+  for (let c = 490001; c <= 750000; c++) {
+    const l = calcular(c / 100).liquido;
+    assert.ok(anterior - l <= 0.0100001, `líquido caiu em ${c / 100}: ${anterior} → ${l}`);
     anterior = l;
   }
 });
@@ -67,15 +68,21 @@ test('parseBRL', () => {
   const casos = [
     ['8.000,00', 8000], ['R$ 8.000,50', 8000.5], ['8000.50', 8000.5], ['8.000', 8000],
     ['1.234.567,8', 1234567.8], ['', 0], ['abc', 0], ['8000', 8000], [' 12,5 ', 12.5],
+    ['8,000.00', 8000], ['8.000.00', 8000], ['1,234,567', 1234567], ['$8,000.50', 8000.5],
   ];
   for (const [texto, esperado] of casos) assert.equal(parseBRL(texto), esperado, texto);
 });
 
 test('formatação', () => {
-  assert.equal(brl(8000), 'R$ 8.000,00');
-  assert.equal(brl(0), 'R$ 0,00');
-  assert.equal(comSinal(-50), '−R$ 50,00');
-  assert.equal(comSinal(2126.72), '+R$ 2.126,72');
+  // Espaço não separável depois de "R$", para o valor nunca quebrar no meio
+  assert.ok(brl(1).startsWith('R$\u00a0'));
+  assert.equal(brl(8000).replace('\u00a0', ' '), 'R$ 8.000,00');
+  assert.equal(brl(0).replace('\u00a0', ' '), 'R$ 0,00');
+  assert.equal(comSinal(-50).replace('\u00a0', ' '), '−R$ 50,00');
+  assert.equal(comSinal(2126.72).replace('\u00a0', ' '), '+R$ 2.126,72');
   assert.equal(pct(35.234), '35,2%');
   assert.equal(pct(10), '10%');
+  assert.equal(pct(-26), '−26%');
+  assert.equal(comSinal(0).replace('\u00a0', ' '), 'R$ 0,00');
+  assert.equal(comSinal(0.001).replace('\u00a0', ' '), 'R$ 0,00');
 });

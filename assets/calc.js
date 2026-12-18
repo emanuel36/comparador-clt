@@ -90,8 +90,20 @@
    */
   function parseBRL(texto) {
     let s = String(texto ?? '').replace(/[^\d.,]/g, '');
-    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    const milhar = (sep) => new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(s);
+    if (s.includes(',') && s.includes('.')) {
+      // Os dois separadores: o último é o decimal ("8.000,50" ou "8,000.50")
+      const dec = s.lastIndexOf(',') > s.lastIndexOf('.') ? ',' : '.';
+      s = s.split(dec === ',' ? '.' : ',').join('').replace(dec, '.');
+    } else if (s.includes(',')) {
+      s = milhar(',') && s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
+    } else if (milhar('.')) {
+      s = s.replace(/\./g, '');
+    } else if (s.split('.').length > 2) {
+      // "8.000.00": o último ponto é o decimal
+      const i = s.lastIndexOf('.');
+      s = `${s.slice(0, i).replace(/\./g, '')}.${s.slice(i + 1)}`;
+    }
     const v = parseFloat(s);
     return Number.isFinite(v) ? v : 0;
   }
@@ -100,9 +112,15 @@
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const brl = (v) => `R$ ${moeda.format(Math.abs(v) < 0.005 ? 0 : v)}`;
-  const comSinal = (v) => (v < 0 ? '−' : '+') + brl(Math.abs(v));
-  const pct = (v) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  // Espaço não separável depois de "R$": o valor nunca quebra no meio
+  const brl = (v) => `R$\u00a0${moeda.format(Math.abs(v) < 0.005 ? 0 : v)}`;
+  // Sinal de menos tipográfico (U+2212); zero sai sem sinal
+  const sinal = (v) => (Math.abs(v) < 0.005 ? '' : v < 0 ? '−' : '+');
+  const comSinal = (v) => sinal(v) + brl(Math.abs(v));
+  const pct = (v) => {
+    const s = Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    return `${v < 0 && s !== '0' ? '−' : ''}${s}%`;
+  };
 
   const api = { TABELAS, inss, irrf, calcular, comparar, parseBRL, brl, comSinal, pct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
